@@ -18,7 +18,7 @@ function permutations<T>(items: T[]): T[][] {
 }
 
 /** Name the four side centres by best overall match (to old refs, or typical colours). */
-function nameSideCenters(centers: Lab[], prev?: Refs): Color[] {
+export function nameSideCenters(centers: Lab[], prev?: Refs): Color[] {
   const target = (c: Color) => (prev ? prev[c] : rgbToLab(ANCHORS[c]));
   let best: Color[] = SIDE_COLORS;
   let bestCost = Infinity;

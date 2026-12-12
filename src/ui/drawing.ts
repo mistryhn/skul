@@ -5,7 +5,7 @@
 
 import { STICKERS, moveSticker, type Face } from "../cube/model";
 
-type Vec = [number, number, number];
+export type Vec = [number, number, number];
 export type Pt = [number, number];
 
 const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -57,6 +57,8 @@ export interface Arrow {
   dir: Vec; // which way the stickers move, in 3D
   from: Pt;
   to: Pt;
+  start: Vec; // the same two ends in 3D, on the cube's surface
+  end: Vec;
 }
 
 const AXIS: Record<string, Vec> = {
@@ -93,12 +95,9 @@ export function arrowsFor(move: string): { arrows: Arrow[]; double: boolean; who
     const flat = sub(chord, scale(n, dot(chord, n)));
     const dir = scale(flat, 1 / Math.hypot(...flat)).map((v) => Math.round(v)) as Vec;
     const sorted = line.slice().sort((a, b) => dot(surface(a), dir) - dot(surface(b), dir));
-    arrows.push({
-      face,
-      dir,
-      from: project(sub(surface(sorted[0]), scale(dir, 0.4))),
-      to: project(add(surface(sorted[2]), scale(dir, 0.4))),
-    });
+    const start = sub(surface(sorted[0]), scale(dir, 0.4));
+    const end = add(surface(sorted[2]), scale(dir, 0.4));
+    arrows.push({ face, dir, from: project(start), to: project(end), start, end });
   }
   return { arrows, double, whole };
 }

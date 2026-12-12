@@ -2,7 +2,7 @@
 // once (a Text), so switching language mid-lesson just re-renders the same line.
 // Cube notation (R U F'…) stays in Latin letters in both: it's the universal notation.
 
-import type { Color } from "./cube/model";
+import { center, type Color, type Face, type State } from "./cube/model";
 
 export type Lang = "en" | "hi";
 export type Text = Record<Lang, string>;
@@ -237,3 +237,113 @@ export const stageDone = (n: number): Text =>
 export const smallSlip = (alg: string): Text =>
   tx(`Small slip, easy to fix! Do these moves: ${alg}.`, `छोटी-सी ग़लती, आसानी से ठीक होगी! ये चालें कीजिए: ${alg}।`);
 export const moveOf = (k: number, n: number): Text => tx(`Move ${k} of ${n}`, `चाल ${k} / ${n}`);
+
+// ---- plain-language moves for the camera coach ----
+
+/** Hindi colour words before a feminine noun (साइड, परत): हरा -> हरी, पीला -> पीली, नीला -> नीली. */
+export const feminine = (hi: string) => hi.replace(/ा$/, "ी");
+
+/**
+ * What to do, in words a beginner understands, naming the side by its colour:
+ * "Turn the orange side up". The arrow on the cube is drawn in the same colour.
+ */
+export function moveSay(move: string, state: State): Text {
+  const letter = move[0];
+  const how = move.endsWith("2") ? 2 : move.endsWith("'") ? 1 : 0; // 0 = as written, 1 = prime, 2 = twice
+  if (letter === "y")
+    return [
+      tx("Turn the whole cube to the left.", "पूरे क्यूब को बाईं ओर घुमाइए।"),
+      tx("Turn the whole cube to the right.", "पूरे क्यूब को दाईं ओर घुमाइए।"),
+      tx("Turn the whole cube around, half a turn.", "पूरे क्यूब को आधा घुमाइए।"),
+    ][how];
+  const { en: c, hi } = COLOR_TEXT[center(state, letter as Face)];
+  const h = feminine(hi);
+  const twiceEn = "twice (either way)";
+  const twiceHi = "दो बार (किसी भी दिशा में)";
+  const lines: Record<string, [Text, Text, Text]> = {
+    R: [
+      tx(`Turn the ${c} side up.`, `${h} साइड को ऊपर घुमाइए।`),
+      tx(`Turn the ${c} side down.`, `${h} साइड को नीचे घुमाइए।`),
+      tx(`Turn the ${c} side ${twiceEn}.`, `${h} साइड को ${twiceHi} घुमाइए।`),
+    ],
+    L: [
+      tx(`Turn the ${c} side down.`, `${h} साइड को नीचे घुमाइए।`),
+      tx(`Turn the ${c} side up.`, `${h} साइड को ऊपर घुमाइए।`),
+      tx(`Turn the ${c} side ${twiceEn}.`, `${h} साइड को ${twiceHi} घुमाइए।`),
+    ],
+    U: [
+      tx(`Turn the ${c} top to the left.`, `ऊपर की ${h} परत को बाईं ओर घुमाइए।`),
+      tx(`Turn the ${c} top to the right.`, `ऊपर की ${h} परत को दाईं ओर घुमाइए।`),
+      tx(`Turn the ${c} top ${twiceEn}.`, `ऊपर की ${h} परत को ${twiceHi} घुमाइए।`),
+    ],
+    D: [
+      tx(`Turn the ${c} bottom to the right.`, `नीचे की ${h} परत को दाईं ओर घुमाइए।`),
+      tx(`Turn the ${c} bottom to the left.`, `नीचे की ${h} परत को बाईं ओर घुमाइए।`),
+      tx(`Turn the ${c} bottom ${twiceEn}.`, `नीचे की ${h} परत को ${twiceHi} घुमाइए।`),
+    ],
+    F: [
+      tx(`Turn the ${c} front clockwise.`, `सामने की ${h} साइड को घड़ी की दिशा में घुमाइए।`),
+      tx(`Turn the ${c} front anticlockwise.`, `सामने की ${h} साइड को घड़ी की उल्टी दिशा में घुमाइए।`),
+      tx(`Turn the ${c} front ${twiceEn}.`, `सामने की ${h} साइड को ${twiceHi} घुमाइए।`),
+    ],
+    B: [
+      tx(`Turn the ${c} back so its top row goes left.`, `पीछे की ${h} साइड घुमाइए, उसकी ऊपर की लाइन बाईं ओर जाए।`),
+      tx(`Turn the ${c} back so its top row goes right.`, `पीछे की ${h} साइड घुमाइए, उसकी ऊपर की लाइन दाईं ओर जाए।`),
+      tx(`Turn the ${c} back ${twiceEn}.`, `पीछे की ${h} साइड को ${twiceHi} घुमाइए।`),
+    ],
+  };
+  return lines[letter][how];
+}
+
+export const COACH = {
+  setupTitle: tx("Set up your camera", "अपना कैमरा सेट कीजिए"),
+  cameraLabel: tx("Camera", "कैमरा"),
+  mirror: tx("Mirror picture", "तस्वीर उलटें"),
+  start: tx("Start", "शुरू करें"),
+  noCamera: tx("No camera? Use the drawing guide instead", "कैमरा नहीं है? ड्रॉइंग वाली गाइड इस्तेमाल करें"),
+  hello: tx(
+    "Hi! Hold your cube in front of the camera with yellow on top, the way you'd look at it.",
+    "नमस्ते! अपना क्यूब पीला ऊपर रखकर कैमरे के सामने पकड़िए, जैसे आप उसे देखते हैं।",
+  ),
+  scanStart: tx(
+    "Hold your cube with yellow on top. Now turn it slowly in your hands so I can see every side.",
+    "क्यूब को पीला ऊपर रखकर पकड़िए। अब उसे धीरे-धीरे घुमाइए ताकि मैं हर साइड देख सकूँ।",
+  ),
+  scanGot: tx("Got it.", "मिल गया।"),
+  scanKeepTurning: tx("Keep turning slowly.", "धीरे-धीरे घुमाते रहिए।"),
+  scanBottom: tx(
+    "Last one: tip the top of the cube away from you, so the white bottom faces you.",
+    "आख़िरी: क्यूब का ऊपर वाला हिस्सा अपने से दूर झुकाइए, ताकि नीचे की सफ़ेद साइड आपकी ओर आ जाए।",
+  ),
+  scanDone: tx("I've got your whole cube!", "मुझे आपका पूरा क्यूब दिख गया!"),
+  scanMirrored: tx("Your camera picture was mirrored, so I flipped it.", "आपके कैमरे की तस्वीर उलटी थी, इसलिए मैंने उसे सीधा कर दिया।"),
+  scanBad: tx(
+    "A few colours look wrong. Fix them below, or scan again.",
+    "कुछ रंग ग़लत लग रहे हैं। उन्हें नीचे ठीक कीजिए, या फिर से स्कैन कीजिए।",
+  ),
+  scanHint: tx("Hold still for a moment on each side. Say “capture” if I'm slow.", "हर साइड पर एक पल रुकिए। मैं धीमा लगूँ तो “कैप्चर” बोलिए।"),
+  captureNow: tx("Capture now", "अभी कैप्चर करें"),
+  scanAgain: tx("Scan again", "फिर से स्कैन करें"),
+  useColours: tx("Use these colours", "ये रंग इस्तेमाल करें"),
+  showCube: (s: State) =>
+    tx(
+      `Show me the cube: yellow on top, the ${COLOR_TEXT[center(s, "F")].en} side facing you.`,
+      `मुझे क्यूब दिखाइए: पीला ऊपर, ${feminine(COLOR_TEXT[center(s, "F")].hi)} साइड आपकी तरफ़।`,
+    ),
+  turnedCube: tx("The cube is turned a little differently. First:", "क्यूब थोड़ा अलग घूमा हुआ है। पहले:"),
+  slip: tx("Oops, that was a different turn. Let's undo it:", "अरे, वह दूसरी चाल थी। उसे वापस कीजिए:"),
+  lost: tx(
+    "Hmm, that doesn't match what I expect. If a turn went wrong, press Scan again.",
+    "हम्म, यह वैसा नहीं दिख रहा जैसा मैंने सोचा था। अगर कोई चाल ग़लत हो गई, तो Scan again दबाइए।",
+  ),
+  pressNext: tx("I can't see this one change, so press Next when you've done it.", "यह बदलाव मुझे दिखेगा नहीं, इसलिए कर लेने पर Next दबाइए।"),
+  good: tx("Good.", "बढ़िया।"),
+  help: tx(
+    "Just follow the coloured arrow on your cube. Say next if I miss a move, back to go back, and repeat to hear it again.",
+    "बस अपने क्यूब पर रंगीन तीर के हिसाब से घुमाइए। मुझसे कोई चाल छूट जाए तो 'अगला', पीछे जाने के लिए 'पीछे', और दोबारा सुनने के लिए 'फिर से' बोलिए।",
+  ),
+  helpScan: tx(
+    "Turn the cube slowly with yellow on top, holding each side still for a moment. Say capture if I'm slow.",
+    "पीला ऊपर रखकर क्यूब धीरे-धीरे घुमाइए, हर साइड पर एक पल रुकिए। मैं धीमा लगूँ तो 'कैप्चर' बोलिए।",
+  ),
+};

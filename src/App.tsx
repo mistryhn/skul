@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lang } from "./i18n";
+import { CubeCoach } from "./ui/CubeCoach";
 import { CubeLesson } from "./ui/CubeLesson";
 import { Dashboard, type Skill } from "./ui/Dashboard";
 import { MonitorIcon, MoonIcon, SunIcon } from "./ui/icons";
@@ -23,6 +24,7 @@ export function App() {
   // the screen is in English; this only picks the language the tutor speaks and listens in
   const [voice, setVoice] = useState<Lang>(() => (localStorage.getItem(VOICE_KEY) === "hi" ? "hi" : "en"));
   const [skill, setSkill] = useState<Skill | null>(null);
+  const [drawings, setDrawings] = useState(false); // the cube lesson without a camera
 
   useEffect(() => {
     localStorage.setItem(THEME_KEY, theme);
@@ -46,8 +48,10 @@ export function App() {
           ))}
         </div>
       </header>
-      {skill === "cube" ? (
-        <CubeLesson voice={voice} onVoice={setVoice} onExit={() => setSkill(null)} />
+      {skill === "cube" && drawings ? (
+        <CubeLesson voice={voice} onVoice={setVoice} onExit={() => (setSkill(null), setDrawings(false))} />
+      ) : skill === "cube" ? (
+        <CubeCoach voice={voice} onVoice={setVoice} onExit={() => setSkill(null)} onDrawings={() => setDrawings(true)} />
       ) : (
         <Dashboard lang="en" onPick={setSkill} />
       )}

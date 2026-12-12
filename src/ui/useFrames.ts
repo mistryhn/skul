@@ -1,7 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { detectFaces, type FaceGrid } from "../vision/detect";
 
-const WIDTH = 400; // detection works on a small copy of the picture
+// Detection works on a smaller copy of the picture. Not too small: the top face is
+// seen at a flat angle, and at 400 px the thin gaps between its stickers blur away.
+const WIDTH = 640;
 
 /**
  * While `active`, reads the camera picture about `fps` times a second, finds the

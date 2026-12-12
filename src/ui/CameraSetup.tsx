@@ -77,10 +77,10 @@ export function CameraSetup(p: Props) {
             </li>
             <li>
               <b>Put the phone where your eyes are.</b> Above or just behind your hands, looking down at the cube, so it sees what you see: the
-              yellow top and the side facing you.
+              yellow top and the side facing you. Close enough that the cube fills at least an eighth of the picture's width.
             </li>
             <li>
-              <b>Good light, plain background.</b> Avoid a lamp shining straight at the cube (glare hides colours).
+              <b>Any room light, even dim.</b> Just avoid a lamp shining straight at the cube (glare hides colours).
             </li>
           </ol>
           <p className="muted small">The camera only works in Chrome or Edge, not inside the Claude app's own browser.</p>

@@ -59,12 +59,17 @@ describe("arrows on the real cube", () => {
     expect(back[6][1]).toBeGreaterThan(200); // the other way: under first
   });
 
-  it("y: the whole cube turns left, dashed, no side colour", () => {
+  it("y: the whole cube turns left, no side colour (drawn black)", () => {
     const { plan, lines: l } = lines("y");
     expect(plan.whole).toBe(true);
     expect(plan.color).toBeNull();
     expect(l).toEqual([{ x: 200, y: 200, dir: "left" }]);
-    expect(plan.shapes.every((s) => s.dashed)).toBe(true);
+  });
+
+  it("x / x': the whole cube tips away (bottom to the front) or toward you (top to the front)", () => {
+    expect(lines("x").lines).toContainEqual({ x: 200, y: 200, dir: "up" });
+    expect(lines("x'").lines).toContainEqual({ x: 200, y: 200, dir: "down" });
+    expect(lines("x").plan.color).toBeNull();
   });
 
   it("marks double turns and skips faces the camera can't see", () => {

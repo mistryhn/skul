@@ -15,7 +15,7 @@ import type { Refs } from "../vision/classify";
 import { ANCHORS, DISPLAY, deltaE, rgbToLab, type Lab } from "../vision/color";
 import type { FaceGrid } from "../vision/detect";
 import { maxChange } from "../vision/sample";
-import { buildCube, candidates, capturedColors, isNew, scanDone, type Captured } from "../vision/scan";
+import { buildCube, candidates, capturedColors, isNew, nextToShow, pickCapture, roleOf, scanDone, type Captured } from "../vision/scan";
 import { ArView } from "./ArView";
 import { CameraSetup } from "./CameraSetup";
 import { FaceEditor } from "./FaceEditor";
@@ -43,6 +43,19 @@ const TYPICAL_REFS = Object.fromEntries(COLORS.map((c) => [c, rgbToLab(ANCHORS[c
 const NEED: Record<Verdict["kind"], number> = { after: 4, before: Infinity, turnCube: 6, slip: 8, unknown: 24 };
 const HOLD_MS = 600; // a face must stay still this long to be captured
 const STILL = 14; // colour wobble allowed while "still"
+const GRACE_MS = 300; // a dropped or odd frame (a finger, a misread) doesn't restart the count
+const NUDGE_MS = 5000; // a side we have, held this long: remind them to turn
+const RECENT_MS = 2000; // "Capture now" still uses a side seen this long ago (a hand went to the mouse)
+const NEXT_LINE = { side: COACH.scanNextSide, U: COACH.scanTop, D: COACH.scanBottom };
+const NEXT_TURN = { side: "y", U: "x'", D: "x" }; // the black arrow for each of those
+
+/** A face being watched to see if it holds still. */
+interface Hold {
+  labs: Lab[];
+  since: number; // first seen like this
+  seen: number; // last seen like this
+  nudged: boolean;
+}
 
 function problemsFor(s: Color[]): Text[] {
   const v = validate(s);
@@ -105,8 +118,8 @@ export function CubeCoach({ voice, onVoice, onExit, onDrawings }: Props) {
   const statusKey = useRef<string | null>(null);
   const [captured, setCaptured] = useState<Captured[]>([]);
   const capturedRef = useRef<Captured[]>([]);
-  const holds = useRef<Record<"front" | "top", { labs: Lab[]; since: number } | null>>({ front: null, top: null });
-  const lastCandidates = useRef<Captured[]>([]);
+  const holds = useRef<Record<"front" | "top", Hold | null>>({ front: null, top: null });
+  const lastCandidates = useRef<{ faces: Captured[]; at: number }>({ faces: [], at: 0 });
   const [draft, setDraft] = useState<Color[]>(SOLVED);
   const [refs, setRefs] = useState<Refs | null>(null);
   const [plan, setPlan] = useState<Step[]>([]); // plan[0] is the current step
@@ -165,26 +178,38 @@ export function CubeCoach({ voice, onVoice, onExit, onDrawings }: Props) {
     capturedRef.current = [];
     setCaptured([]);
     holds.current = { front: null, top: null };
+    lastCandidates.current = { faces: [], at: 0 };
     updateTrack(null);
     showStatus(null);
     setPhase("scan");
     say(intro);
   }
 
-  function capture(face: Captured) {
-    const next = [...capturedRef.current, face];
+  function setKept(next: Captured[]) {
     capturedRef.current = next;
     setCaptured(next);
     holds.current = { front: null, top: null };
-    if (scanDone(next)) return finishScan(next);
-    const sides = next.filter((c) => c.role === "side").length;
-    if (sides === 4 && !next.some((c) => c.role === "D")) say(COACH.scanBottom);
-    else speakOnly(COACH.scanGot);
   }
 
+  function capture(face: Captured) {
+    const next = [...capturedRef.current, face];
+    setKept(next);
+    if (scanDone(next)) return finishScan(next);
+    say(cat(COACH.scanGot(next.length), NEXT_LINE[nextToShow(next)]));
+  }
+
+  /** Keep the side in view now, or one seen a moment ago; always say what happened. */
   function captureNow() {
-    const face = lastCandidates.current.find((c) => isNew(capturedRef.current, c));
-    if (face) capture(face);
+    const { faces, at } = lastCandidates.current;
+    const pick = pickCapture(capturedRef.current, performance.now() - at < RECENT_MS ? faces : []);
+    if (pick === "none") return say(COACH.scanNone);
+    if (pick === "seen") return say(cat(COACH.scanSeen, NEXT_LINE[nextToShow(capturedRef.current)]));
+    capture(pick);
+  }
+
+  function redoLast() {
+    setKept(capturedRef.current.slice(0, -1));
+    say(COACH.scanRedo);
   }
 
   function finishScan(all: Captured[]) {
@@ -202,23 +227,35 @@ export function CubeCoach({ voice, onVoice, onExit, onDrawings }: Props) {
   function scanFrame(grids: FaceGrid[], m: Mapper | null) {
     if (m) paintGrids(m, grids);
     const cands = candidates(grids);
-    lastCandidates.current = cands;
     const now = performance.now();
+    const kept = capturedRef.current;
+    if (cands.length) lastCandidates.current = { faces: cands, at: now };
+
+    // a side we have is in front: the black arrow shows which way to turn the whole cube
+    if (m && kept.length && cands[0] && !isNew(kept, cands[0])) {
+      const sorted = grids.slice().sort((a, b) => a.origin[1] - b.origin[1]);
+      const F = sorted[sorted.length - 1];
+      const U = sorted.slice(0, -1).find((g) => roleOf(g.labs) === "U");
+      paintPlan(m, arOverlay(NEXT_TURN[nextToShow(kept)], SOLVED, { F: asGrid(F), U: asGrid(U) }), unitOf(F));
+    }
+
     const slots: ["front" | "top", Captured | undefined][] = [
       ["front", cands[0]],
       ["top", cands.slice(1).find((c) => c.role === "U")],
     ];
     for (const [slot, face] of slots) {
       const held = holds.current[slot];
-      if (!face) {
-        holds.current[slot] = null;
+      if (!face || !held || maxChange(held.labs, face.labs) > STILL) {
+        if (!held || now - held.seen > GRACE_MS) holds.current[slot] = face ? { labs: face.labs, since: now, seen: now, nudged: false } : null;
         continue;
       }
-      if (!held || maxChange(held.labs, face.labs) > STILL) {
-        holds.current[slot] = { labs: face.labs, since: now };
-        continue;
+      held.seen = now;
+      if (now - held.since < HOLD_MS) continue;
+      if (isNew(kept, face)) return capture(face);
+      if (slot === "front" && !held.nudged && now - held.since > NUDGE_MS) {
+        held.nudged = true;
+        say(cat(COACH.scanSeen, NEXT_LINE[nextToShow(kept)]));
       }
-      if (now - held.since >= HOLD_MS && isNew(capturedRef.current, face)) return capture(face);
     }
   }
 
@@ -451,6 +488,9 @@ export function CubeCoach({ voice, onVoice, onExit, onDrawings }: Props) {
               <p className="small">{COACH.scanHint.en}</p>
               <div className="row">
                 <button onClick={captureNow}>{COACH.captureNow.en}</button>
+                <button onClick={redoLast} disabled={!captured.length}>
+                  {UI.redo.en}
+                </button>
                 <button
                   onClick={() => {
                     setDraft(SOLVED);

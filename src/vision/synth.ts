@@ -22,6 +22,7 @@ export interface SynthView {
   seed?: number;
   busy?: boolean; // clutter in the background
   light?: number; // overall brightness, 1 = normal
+  tint?: Rgb; // colour of the room's light, e.g. [1, 0.8, 0.55] for a warm bulb
   empty?: boolean; // no cube at all (background only)
 }
 
@@ -102,7 +103,8 @@ export function renderCube(state: State, view: SynthView = {}): { frame: Frame; 
   const f = view.focal ?? 420;
   const [sx, sy] = view.shift ?? [0, 0];
   const noise = view.noise ?? 6;
-  const light = view.light ?? 1;
+  const tint = view.tint ?? [1, 1, 1];
+  const lit = (c: Rgb): Rgb => c.map((v, k) => v * (view.light ?? 1) * tint[k]) as Rgb; // everything the room's light falls on
   const rand = rng(view.seed ?? 1);
   const turn = (p: Vec) => rotate(p, (view.yaw ?? 0) * rad, (view.roll ?? 0) * rad, (view.tilt ?? 0) * rad);
 
@@ -122,9 +124,8 @@ export function renderCube(state: State, view: SynthView = {}): { frame: Frame; 
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
       const g = 150 + (60 * y) / h;
-      frame.data[i] = (g + (rand() * 2 - 1) * noise) * light;
-      frame.data[i + 1] = (g - 12 + (rand() * 2 - 1) * noise) * light;
-      frame.data[i + 2] = (g - 30 + (rand() * 2 - 1) * noise) * light;
+      const bg = lit([g, g - 12, g - 30]);
+      for (let c = 0; c < 3; c++) frame.data[i + c] = bg[c] + (rand() * 2 - 1) * noise;
       frame.data[i + 3] = 255;
     }
   if (view.busy)
@@ -134,7 +135,7 @@ export function renderCube(state: State, view: SynthView = {}): { frame: Frame; 
       const r = 4 + rand() * 18;
       const c: Rgb = [rand() * 255, rand() * 255, rand() * 255];
       const pts: Pt[] = Array.from({ length: 6 }, (_, j) => [cx + r * Math.cos(j + rand()), cy + r * Math.sin(j + rand())] as Pt);
-      fillPoly(frame, pts, c.map((v) => v * light) as Rgb, noise, rand);
+      fillPoly(frame, pts, lit(c), noise, rand);
     }
 
   const truth: Partial<Record<Face, Pt[]>> = {};
@@ -164,12 +165,12 @@ export function renderCube(state: State, view: SynthView = {}): { frame: Frame; 
   for (const { face } of order) {
     const n = FACE_NORMAL[face];
     const shade = face === "U" ? 1 : face === "F" ? 0.9 : 0.8;
-    fillPoly(frame, quad(mul(n, 1.5), n, 1.5), [22, 22, 24], 4, rand);
+    fillPoly(frame, quad(mul(n, 1.5), n, 1.5), lit([22, 22, 24]), Math.max(4, noise), rand);
     const pts: Pt[] = [];
     STICKERS.forEach((s, i) => {
       if (s.face !== face) return;
       const c = add(s.pos as Vec, mul(n, 0.5));
-      const col = SYNTH_COLORS[state[i]].map((v) => v * shade * light) as Rgb;
+      const col = lit(SYNTH_COLORS[state[i]].map((v) => v * shade) as Rgb);
       fillPoly(frame, quad(c, n, 0.42), col, noise, rand);
       pts.push(project(turn(c)));
     });

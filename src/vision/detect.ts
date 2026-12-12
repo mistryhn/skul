@@ -25,6 +25,41 @@ export interface FaceGrid {
   matched: number; // how many of the 9 stickers were found as blobs (7-9)
 }
 
+// ---- 0. even out the light ----
+
+const BRIGHT = 225; // where the picture's brightest few percent should land
+const MAX_GAIN = 5;
+
+/**
+ * Brightens a dim picture and takes out most of a warm (or cold) cast, so the
+ * stickers look about the same in any room. Each colour channel is scaled so
+ * its brightest 3% (white stickers, a wall) land near white. A picture that is
+ * already bright and neutral comes back unchanged.
+ */
+export function evenLight(frame: Frame): Frame {
+  const { data } = frame;
+  const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+  let n = 0;
+  for (let p = 0; p < data.length; p += 12, n++) for (let c = 0; c < 3; c++) hist[c][data[p + c]]++;
+  const tops = hist.map((h) => {
+    let v = 255;
+    for (let k = 0; v > 1; v--) if ((k += h[v]) >= n * 0.03) break;
+    return v;
+  });
+  const gain = Math.min(MAX_GAIN, Math.max(1, BRIGHT / Math.max(...tops))); // never darkens
+  const gains = tops.map((t) => Math.min(gain * 1.6, Math.max(gain, BRIGHT / t))); // the colour cast, partly
+  if (gains.every((g) => g < 1.03)) return frame;
+  const maps = gains.map((g) => Uint8ClampedArray.from({ length: 256 }, (_, v) => v * g));
+  const out = new Uint8ClampedArray(data.length);
+  for (let p = 0; p < data.length; p += 4) {
+    out[p] = maps[0][data[p]];
+    out[p + 1] = maps[1][data[p + 1]];
+    out[p + 2] = maps[2][data[p + 2]];
+    out[p + 3] = 255;
+  }
+  return { data: out, width: frame.width, height: frame.height };
+}
+
 // ---- 1. which pixels could be sticker (not dark plastic) ----
 
 let LUT: Uint8Array | null = null;
@@ -39,7 +74,7 @@ function stickerLut(): Uint8Array {
         const [L, A, B] = rgbToLab([r * 8 + 4, g * 8 + 4, b * 8 + 4]);
         const chroma = Math.hypot(A, B);
         // bright (white stickers) or clearly coloured (blue is dark but very coloured)
-        LUT[(r << 10) | (g << 5) | b] = L > 40 || (chroma > 20 && L > 15) ? 1 : 0;
+        LUT[(r << 10) | (g << 5) | b] = L > 40 || (chroma > 28 && L > 18) ? 1 : 0;
       }
   return LUT;
 }
@@ -85,7 +120,7 @@ function findBlobs(frame: Frame): Blob[] {
   const mask = new Uint8Array(w * h);
   for (let i = 0, p = 0; i < mask.length; i++, p += 4) mask[i] = lut[lutIndex(data[p], data[p + 1], data[p + 2])];
 
-  const minArea = Math.max(30, w * h * 0.0004);
+  const minArea = Math.max(24, w * h * 0.0001); // a small cube far away still counts
   const maxArea = w * h * 0.05;
   const blobs: Blob[] = [];
   const stack = new Int32Array(w * h);
@@ -166,6 +201,26 @@ function nearest(blobs: Blob[], used: Uint8Array, x: number, y: number, tol: num
   return best;
 }
 
+/**
+ * Over the shoulder, the top's front row plus the front's top two rows also sit
+ * on a 3×3 grid. The top is seen at a flatter angle, so that row's stickers look
+ * squashed next to the other two; one real face has rows of the same shape.
+ */
+function evenRows(blobs: Blob[], ids: (number | -1)[], u: Pt, v: Pt): boolean {
+  const aspect = ids.map((k) => (k >= 0 ? ((s) => s.b / s.a)(shapeInGrid(blobs[k], u, v)) : 0));
+  // u and v may run either way in the picture, so check rows and columns
+  for (const pick of [(j: number) => Math.floor(j / 3), (j: number) => j % 3]) {
+    const mean = [0, 1, 2].map((line) => {
+      const vals = aspect.filter((a, j) => a > 0 && pick(j) === line);
+      return vals.reduce((t, a) => t + a, 0) / Math.max(1, vals.length);
+    });
+    const seen = mean.filter((m) => m > 0);
+    if (Math.min(...seen) / Math.max(...seen) < EVEN) return false;
+  }
+  return true;
+}
+const EVEN = 0.75; // the flattest line's sticker shape vs the roundest, within one face
+
 function bestGridAround(blobs: Blob[], used: Uint8Array, i: number): Hit | null {
   const c = blobs[i];
   const size = Math.sqrt(c.area);
@@ -205,6 +260,7 @@ function bestGridAround(blobs: Blob[], used: Uint8Array, i: number): Hit | null 
         }
       }
       if (score < 7) continue;
+      if (!evenRows(blobs, ids, u, v)) continue;
       if (!best || score > best.score || (score === best.score && err < best.err)) best = { score, err, ids, u, v };
     }
   return best;
@@ -302,7 +358,8 @@ export function cellsOf(origin: Pt, u: Pt, v: Pt): Pt[] {
  * so any three rows in a row look like a face. We pick the set of grids that
  * don't share stickers and explain the most of them: that is the real faces.
  */
-export function detectFaces(frame: Frame, max = 3): FaceGrid[] {
+export function detectFaces(raw: Frame, max = 3): FaceGrid[] {
+  const frame = evenLight(raw);
   const blobs = findBlobs(frame);
   const none = new Uint8Array(blobs.length);
   const hits: Hit[] = [];

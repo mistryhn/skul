@@ -55,11 +55,15 @@ export function paintGrids(m: Mapper, grids: FaceGrid[]) {
   ctx.shadowBlur = 0;
 }
 
-/** The move's arrows, in the turning side's colour, outlined so they show on any sticker. */
+/**
+ * The move's arrows, in the turning side's colour, outlined so they show on any
+ * sticker. A whole-cube turn is black with a white edge (no side is black).
+ */
 export function paintPlan(m: Mapper, plan: ArPlan, unit: number) {
   const { ctx, at } = m;
   const w = Math.max(6, unit * m.k * 0.2); // line width follows the sticker size on screen
-  const fill = plan.color ? DISPLAY[plan.color] : "#ffffff";
+  const fill = plan.color ? DISPLAY[plan.color] : "#111";
+  const edge = plan.color ? "#111" : "#fff";
   for (const shape of plan.shapes) {
     const pts = shape.points.map(at);
     const [ex, ey] = pts[pts.length - 1];
@@ -89,11 +93,10 @@ export function paintPlan(m: Mapper, plan: ArPlan, unit: number) {
     };
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.setLineDash(shape.dashed ? [w * 1.6, w * 1.2] : []);
-    // white halo, black outline, then the colour
+    // white halo, outline, then the colour
     for (const [color, width] of [
       ["rgba(255,255,255,0.95)", w + 10],
-      ["#111", w + 5],
+      [edge, w + 5],
       [fill, w],
     ] as const) {
       ctx.strokeStyle = color;
@@ -101,13 +104,12 @@ export function paintPlan(m: Mapper, plan: ArPlan, unit: number) {
       line();
       ctx.stroke();
     }
-    ctx.setLineDash([]);
     arrowhead();
     ctx.lineWidth = 8;
     ctx.strokeStyle = "rgba(255,255,255,0.95)";
     ctx.stroke();
     ctx.lineWidth = 3.5;
-    ctx.strokeStyle = "#111";
+    ctx.strokeStyle = edge;
     ctx.stroke();
     ctx.fillStyle = fill;
     ctx.fill();

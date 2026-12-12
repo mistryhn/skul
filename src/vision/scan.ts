@@ -45,6 +45,21 @@ export function isNew(captured: Captured[], face: Captured): boolean {
   return sides.length < 4 && sides.every((s) => deltaE(s.labs[4], face.labs[4]) > SAME_CENTRE);
 }
 
+/**
+ * "Capture now": the first face in view we don't have yet. "none" when no face
+ * is in view, "seen" when every face in view is kept already.
+ */
+export function pickCapture(captured: Captured[], inView: Captured[]): Captured | "none" | "seen" {
+  if (!inView.length) return "none";
+  return inView.find((c) => isNew(captured, c)) ?? "seen";
+}
+
+/** What to show next while the scan isn't done: another side, then the yellow top, then the white bottom. */
+export function nextToShow(captured: Captured[]): Role {
+  if (captured.filter((c) => c.role === "side").length < 4) return "side";
+  return captured.some((c) => c.role === "U") ? "D" : "U";
+}
+
 export const seenCount = (captured: Captured[]) => captured.length;
 export const scanDone = (captured: Captured[]) =>
   captured.some((c) => c.role === "U") && captured.some((c) => c.role === "D") && captured.filter((c) => c.role === "side").length === 4;

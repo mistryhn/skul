@@ -17,12 +17,11 @@ export type SeenGrids = Partial<Record<"U" | "F", Grid>>;
 
 export interface ArShape {
   points: Pt[]; // a line or curve, arrowhead at the last point
-  dashed: boolean;
 }
 
 export interface ArPlan {
   shapes: ArShape[];
-  color: Color | null; // null for a whole-cube turn
+  color: Color | null; // null for a whole-cube turn (drawn black)
   double: boolean;
   whole: boolean;
 }
@@ -63,8 +62,8 @@ export function arOverlay(move: string, state: State, grids: SeenGrids): ArPlan 
     if (a.face !== "U" && a.face !== "F") continue;
     const g = grids[a.face];
     if (!g) continue;
-    shapes.push({ points: [onImage(g, a.face, a.start), onImage(g, a.face, a.end)], dashed: whole });
+    shapes.push({ points: [onImage(g, a.face, a.start), onImage(g, a.face, a.end)] });
   }
-  if (letter === "F" && grids.F) shapes.push({ points: spin(grids.F, !move.endsWith("'")), dashed: false });
+  if (letter === "F" && grids.F) shapes.push({ points: spin(grids.F, !move.endsWith("'")) });
   return { shapes, color: whole ? null : center(state, letter as Face), double, whole };
 }
